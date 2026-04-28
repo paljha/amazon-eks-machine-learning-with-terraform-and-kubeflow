@@ -361,7 +361,7 @@ Resources:
                   # update and install required packages
                   apt-get update
 
-                  apt-get -y install git tar
+                  apt-get -y install git tar jq
                   apt-get -y install software-properties-common
                   
                   # install docker if it is not installed
@@ -425,6 +425,9 @@ Resources:
                   apt-get -y install ./nice-dcv-server_2024.0.19030-1_amd64.ubuntu2404.deb
                   reboot
                   fi
+
+                  set +e
+                  SETUP_EXIT=0
 
                   #restart X server
                   systemctl set-default graphical.target
@@ -588,14 +591,14 @@ Resources:
                   import_path  = "s3://${S3_BUCKET}/${S3_PREFIX}/"
                   EOF
 
-                  sudo -E -u ubuntu bash -c "cd ${TF_DIR} && terraform apply -auto-approve -var-file=basic.tfvars"
+                  sudo -E -u ubuntu bash -c "cd ${TF_DIR} && terraform apply -auto-approve -var-file=basic.tfvars" || SETUP_EXIT=$?
 
                   echo "ML Ops desktop is enabled!" > /etc/motd
 
                   # Install cfn-signal helper and signal completion
                   apt-get -y install python3-pip
                   pip3 install --break-system-packages https://s3.amazonaws.com/cloudformation-examples/aws-cfn-bootstrap-py3-latest.tar.gz
-                  /usr/local/bin/cfn-signal -e $? --stack ${STACK_NAME} --resource DesktopAutoScalingGroup --region ${AWS_REGION}
+                  /usr/local/bin/cfn-signal -e $SETUP_EXIT --stack ${STACK_NAME} --resource DesktopAutoScalingGroup --region ${AWS_REGION}
 
   DesktopAutoScalingGroup:
     Type: 'AWS::AutoScaling::AutoScalingGroup'
@@ -616,7 +619,7 @@ Resources:
     CreationPolicy:
       ResourceSignal:
         Count: 1
-        Timeout: PT60M
+        Timeout: PT90M
 
 Outputs:
   VpcId:

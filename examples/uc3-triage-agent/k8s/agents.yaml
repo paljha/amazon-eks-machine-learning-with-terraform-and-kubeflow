@@ -1,0 +1,402 @@
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: triage-agent
+  namespace: techcompany-sim
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::992382699083:role/uc3-triage-agent-bedrock
+
+---
+# Collector Agent: SSE streams → Redis
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent-collector
+  namespace: techcompany-sim
+  labels:
+    app: agent-collector
+    role: collector
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: agent-collector
+  template:
+    metadata:
+      labels:
+        app: agent-collector
+        role: collector
+    spec:
+      serviceAccountName: triage-agent
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: collector
+          image: 992382699083.dkr.ecr.us-east-1.amazonaws.com/uc3-triage-agent:latest
+          command: ["python", "-m", "collector.main"]
+          workingDir: /app/src
+          env:
+            - name: SIMULATOR_URL
+              value: "http://techcompany-sim-uc3.techcompany-sim.svc.cluster.local:8003"
+            - name: REDIS_ADDR
+              value: "redis.techcompany-sim.svc.cluster.local"
+            - name: PYTHONUNBUFFERED
+              value: "1"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "200m"
+              memory: "128Mi"
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 10Mi
+
+---
+# Triage Agent: appointments → Claude reasoning → triage results
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent-triage
+  namespace: techcompany-sim
+  labels:
+    app: agent-triage
+    role: triage
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: agent-triage
+  template:
+    metadata:
+      labels:
+        app: agent-triage
+        role: triage
+    spec:
+      serviceAccountName: triage-agent
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: triage
+          image: 992382699083.dkr.ecr.us-east-1.amazonaws.com/uc3-triage-agent:latest
+          command: ["python", "-m", "triage.main"]
+          workingDir: /app/src
+          env:
+            - name: REDIS_ADDR
+              value: "redis.techcompany-sim.svc.cluster.local"
+            - name: AWS_REGION
+              value: "us-east-1"
+            - name: BEDROCK_MODEL_ID
+              value: "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+            - name: PYTHONUNBUFFERED
+              value: "1"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 10Mi
+
+---
+# Briefing Agent: triage results → technician handoff briefs → DynamoDB
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent-briefing
+  namespace: techcompany-sim
+  labels:
+    app: agent-briefing
+    role: briefing
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: agent-briefing
+  template:
+    metadata:
+      labels:
+        app: agent-briefing
+        role: briefing
+    spec:
+      serviceAccountName: triage-agent
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: briefing
+          image: 992382699083.dkr.ecr.us-east-1.amazonaws.com/uc3-triage-agent:latest
+          command: ["python", "-m", "briefing.main"]
+          workingDir: /app/src
+          env:
+            - name: REDIS_ADDR
+              value: "redis.techcompany-sim.svc.cluster.local"
+            - name: AWS_REGION
+              value: "us-east-1"
+            - name: DYNAMODB_TABLE
+              value: "uc3-triage-reports"
+            - name: PYTHONUNBUFFERED
+              value: "1"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "200m"
+              memory: "128Mi"
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 10Mi
+
+---
+# Correlator Agent: lot-level pattern detection and anomaly scoring
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent-correlator
+  namespace: techcompany-sim
+  labels:
+    app: agent-correlator
+    role: correlator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: agent-correlator
+  template:
+    metadata:
+      labels:
+        app: agent-correlator
+        role: correlator
+    spec:
+      serviceAccountName: triage-agent
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: correlator
+          image: 992382699083.dkr.ecr.us-east-1.amazonaws.com/uc3-triage-agent:latest
+          command: ["python", "-m", "correlator.main"]
+          workingDir: /app/src
+          env:
+            - name: REDIS_ADDR
+              value: "redis.techcompany-sim.svc.cluster.local"
+            - name: CORRELATOR_SCAN_INTERVAL
+              value: "15"
+            - name: PYTHONUNBUFFERED
+              value: "1"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "200m"
+              memory: "128Mi"
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 10Mi
+
+---
+# Action Agent: executes escalations
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent-action
+  namespace: techcompany-sim
+  labels:
+    app: agent-action
+    role: action
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: agent-action
+  template:
+    metadata:
+      labels:
+        app: agent-action
+        role: action
+    spec:
+      serviceAccountName: triage-agent
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: action
+          image: 992382699083.dkr.ecr.us-east-1.amazonaws.com/uc3-triage-agent:latest
+          command: ["python", "-m", "action.main"]
+          workingDir: /app/src
+          env:
+            - name: REDIS_ADDR
+              value: "redis.techcompany-sim.svc.cluster.local"
+            - name: PYTHONUNBUFFERED
+              value: "1"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "200m"
+              memory: "128Mi"
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 10Mi
+
+---
+# Dashboard Agent: API + UI
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent-dashboard
+  namespace: techcompany-sim
+  labels:
+    app: agent-dashboard
+    role: dashboard
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: agent-dashboard
+  template:
+    metadata:
+      labels:
+        app: agent-dashboard
+        role: dashboard
+    spec:
+      serviceAccountName: triage-agent
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: dashboard
+          image: 992382699083.dkr.ecr.us-east-1.amazonaws.com/uc3-triage-agent:latest
+          command: ["python", "-m", "uvicorn", "dashboard.main:app", "--host", "0.0.0.0", "--port", "8090"]
+          workingDir: /app/src
+          ports:
+            - containerPort: 8090
+          env:
+            - name: REDIS_ADDR
+              value: "redis.techcompany-sim.svc.cluster.local"
+            - name: SIMULATOR_URL
+              value: "http://techcompany-sim-uc3.techcompany-sim.svc.cluster.local:8003"
+            - name: AWS_REGION
+              value: "us-east-1"
+            - name: DYNAMODB_TABLE
+              value: "uc3-triage-reports"
+            - name: PYTHONUNBUFFERED
+              value: "1"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "200m"
+              memory: "128Mi"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8090
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8090
+            initialDelaySeconds: 5
+            periodSeconds: 10
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 10Mi
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: agent-dashboard
+  namespace: techcompany-sim
+spec:
+  selector:
+    app: agent-dashboard
+  ports:
+    - port: 8090
+      targetPort: 8090
+  type: ClusterIP

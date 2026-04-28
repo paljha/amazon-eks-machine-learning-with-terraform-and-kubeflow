@@ -1,0 +1,202 @@
+<mxfile host="app.diagrams.net" modified="2026-04-22T00:00:00.000Z" agent="Claude Code" version="21.0.0" type="device">
+  <diagram name="BarGenius Architecture" id="bargenius-arch">
+    <mxGraphModel dx="1422" dy="762" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="900" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+
+        <!-- Background: EKS Cluster -->
+        <mxCell id="eks-bg" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1a1a2e;strokeColor=#16213e;arcSize=4;shadow=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="60" width="1520" height="780" as="geometry"/>
+        </mxCell>
+        <mxCell id="eks-label" value="Amazon EKS Cluster (mlops-8578)&lt;br&gt;&lt;font style=&quot;font-size:10px;color:#7c839a&quot;&gt;Namespace: techcompany-sim&lt;/font&gt;" style="text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;rounded=0;fontSize=14;fontColor=#5b8def;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="60" y="70" width="350" height="40" as="geometry"/>
+        </mxCell>
+
+        <!-- Data Simulator -->
+        <mxCell id="sim" value="&lt;b&gt;Data Simulator&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px;color:#7c839a&quot;&gt;sim-uc3:8003&lt;br&gt;4 SSE Streams&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f3460;strokeColor=#5b8def;fontColor=#eef0f6;fontSize=11;arcSize=12;shadow=1;" vertex="1" parent="1">
+          <mxGeometry x="80" y="300" width="160" height="80" as="geometry"/>
+        </mxCell>
+
+        <!-- SSE Stream Labels -->
+        <mxCell id="sse1" value="appointment-queue" style="text;html=1;fontSize=8;fontColor=#4ecdc4;align=left;" vertex="1" parent="1">
+          <mxGeometry x="90" y="395" width="120" height="14" as="geometry"/>
+        </mxCell>
+        <mxCell id="sse2" value="device-diagnostics" style="text;html=1;fontSize=8;fontColor=#4ecdc4;align=left;" vertex="1" parent="1">
+          <mxGeometry x="90" y="411" width="120" height="14" as="geometry"/>
+        </mxCell>
+        <mxCell id="sse3" value="repair-history" style="text;html=1;fontSize=8;fontColor=#4ecdc4;align=left;" vertex="1" parent="1">
+          <mxGeometry x="90" y="427" width="120" height="14" as="geometry"/>
+        </mxCell>
+        <mxCell id="sse4" value="parts-scheduling" style="text;html=1;fontSize=8;fontColor=#4ecdc4;align=left;" vertex="1" parent="1">
+          <mxGeometry x="90" y="443" width="120" height="14" as="geometry"/>
+        </mxCell>
+
+        <!-- Agent 1: Collector -->
+        <mxCell id="collector" value="&lt;b&gt;1. Collector Agent&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px;color:#7c839a&quot;&gt;SSE ingestion&lt;br&gt;Event normalization&lt;br&gt;Lot-level tracking&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1a3a5c;strokeColor=#4ecdc4;fontColor=#eef0f6;fontSize=11;arcSize=12;shadow=1;" vertex="1" parent="1">
+          <mxGeometry x="340" y="200" width="170" height="90" as="geometry"/>
+        </mxCell>
+
+        <!-- Arrow: Sim -> Collector -->
+        <mxCell id="e-sim-col" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#4ecdc4;strokeWidth=2;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="sim" target="collector">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-sim-col-label" value="SSE Streams" style="edgeLabel;html=1;fontSize=9;fontColor=#4ecdc4;" vertex="1" connectable="0" parent="e-sim-col">
+          <mxGeometry x="-0.2" relative="1" as="geometry"><mxPoint as="offset"/></mxGeometry>
+        </mxCell>
+
+        <!-- Redis -->
+        <mxCell id="redis" value="&lt;b&gt;Redis&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px;color:#7c839a&quot;&gt;Message Bus&lt;br&gt;State Store&lt;br&gt;Sorted Sets (time windows)&lt;br&gt;Queues (FIFO)&lt;/font&gt;" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=12;fillColor=#2d1b69;strokeColor=#a78bfa;fontColor=#eef0f6;fontSize=11;shadow=1;" vertex="1" parent="1">
+          <mxGeometry x="620" y="310" width="170" height="100" as="geometry"/>
+        </mxCell>
+
+        <!-- Arrow: Collector -> Redis -->
+        <mxCell id="e-col-redis" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#a78bfa;strokeWidth=2;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.3;entryDx=0;entryDy=0;" edge="1" parent="1" source="collector" target="redis">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-col-redis-label" value="Publish events&lt;br&gt;Index diagnostics/repairs/parts" style="edgeLabel;html=1;fontSize=8;fontColor=#a78bfa;" vertex="1" connectable="0" parent="e-col-redis">
+          <mxGeometry x="-0.1" y="-20" relative="1" as="geometry"><mxPoint as="offset"/></mxGeometry>
+        </mxCell>
+
+        <!-- Agent 2: Correlator -->
+        <mxCell id="correlator" value="&lt;b&gt;2. Correlator Agent&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px;color:#7c839a&quot;&gt;Z-score anomaly detection&lt;br&gt;EMA fleet baselines&lt;br&gt;10min sliding window&lt;br&gt;Root cause classification&lt;br&gt;Confidence scoring&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#3d2e0f;strokeColor=#f7d06b;fontColor=#eef0f6;fontSize=11;arcSize=12;shadow=1;" vertex="1" parent="1">
+          <mxGeometry x="340" y="400" width="170" height="110" as="geometry"/>
+        </mxCell>
+
+        <!-- Arrow: Collector -> Correlator (lot stats) -->
+        <mxCell id="e-col-corr" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#f7d06b;strokeWidth=1;dashed=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="collector" target="correlator">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-col-corr-label" value="Lot stats via Redis" style="edgeLabel;html=1;fontSize=8;fontColor=#f7d06b;" vertex="1" connectable="0" parent="e-col-corr">
+          <mxGeometry relative="1" as="geometry"><mxPoint as="offset"/></mxGeometry>
+        </mxCell>
+
+        <!-- Agent 3: Triage -->
+        <mxCell id="triage" value="&lt;b&gt;3. Triage Agent&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px;color:#7c839a&quot;&gt;Per-appointment reasoning&lt;br&gt;Multi-turn tool use&lt;br&gt;Issue classification&lt;br&gt;Service path recommendation&lt;br&gt;Turnaround estimation&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f3460;strokeColor=#5b8def;fontColor=#eef0f6;fontSize=11;arcSize=12;shadow=1;" vertex="1" parent="1">
+          <mxGeometry x="900" y="160" width="180" height="110" as="geometry"/>
+        </mxCell>
+
+        <!-- Arrow: Redis -> Triage -->
+        <mxCell id="e-redis-tri" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#5b8def;strokeWidth=2;exitX=1;exitY=0.3;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="redis" target="triage">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-redis-tri-label" value="Consume appointments&lt;br&gt;Lookup diagnostics/repairs/parts" style="edgeLabel;html=1;fontSize=8;fontColor=#5b8def;" vertex="1" connectable="0" parent="e-redis-tri">
+          <mxGeometry x="0.1" y="-15" relative="1" as="geometry"><mxPoint as="offset"/></mxGeometry>
+        </mxCell>
+
+        <!-- Amazon Bedrock -->
+        <mxCell id="bedrock" value="&lt;b&gt;Amazon Bedrock&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px;color:#7c839a&quot;&gt;Claude Haiku 4.5&lt;br&gt;Multi-turn tool use&lt;br&gt;&lt;/font&gt;&lt;font style=&quot;font-size:9px;color:#5b8def&quot;&gt;query_repair_history&lt;br&gt;check_parts_across_regions&lt;br&gt;lookup_engineering_bulletins&lt;/font&gt;" style="shape=hexagon;perimeter=hexagonPerimeter2;whiteSpace=wrap;html=1;fillColor=#0a1628;strokeColor=#f5a623;fontColor=#eef0f6;fontSize=11;size=0.15;shadow=1;" vertex="1" parent="1">
+          <mxGeometry x="900" y="570" width="200" height="120" as="geometry"/>
+        </mxCell>
+
+        <!-- Arrow: Triage <-> Bedrock -->
+        <mxCell id="e-tri-bed" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#f5a623;strokeWidth=2;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="triage" target="bedrock">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-tri-bed-label1" value="Prompt + Tools" style="edgeLabel;html=1;fontSize=8;fontColor=#f5a623;align=left;" vertex="1" connectable="0" parent="e-tri-bed">
+          <mxGeometry x="-0.3" y="-1" relative="1" as="geometry"><mxPoint x="10" as="offset"/></mxGeometry>
+        </mxCell>
+        <mxCell id="e-bed-tri" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#f5a623;strokeWidth=2;dashed=1;exitX=0.75;exitY=0;exitDx=0;exitDy=0;entryX=1;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="bedrock" target="triage">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-bed-tri-label" value="Triage decision +&lt;br&gt;Chain of thought" style="edgeLabel;html=1;fontSize=8;fontColor=#f5a623;align=right;" vertex="1" connectable="0" parent="e-bed-tri">
+          <mxGeometry x="0.2" relative="1" as="geometry"><mxPoint as="offset"/></mxGeometry>
+        </mxCell>
+
+        <!-- Agent 4: Briefing -->
+        <mxCell id="briefing" value="&lt;b&gt;4. Briefing Agent&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px;color:#7c839a&quot;&gt;Technician handoff briefs&lt;br&gt;Turnaround formatting&lt;br&gt;DynamoDB persistence&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#3d2e0f;strokeColor=#f5a623;fontColor=#eef0f6;fontSize=11;arcSize=12;shadow=1;" vertex="1" parent="1">
+          <mxGeometry x="1200" y="200" width="170" height="90" as="geometry"/>
+        </mxCell>
+
+        <!-- Arrow: Triage -> Redis -> Briefing -->
+        <mxCell id="e-tri-brief" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#f5a623;strokeWidth=2;exitX=1;exitY=0.3;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="triage" target="briefing">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-tri-brief-label" value="Triage results via Redis" style="edgeLabel;html=1;fontSize=8;fontColor=#f5a623;" vertex="1" connectable="0" parent="e-tri-brief">
+          <mxGeometry relative="1" as="geometry"><mxPoint as="offset"/></mxGeometry>
+        </mxCell>
+
+        <!-- DynamoDB -->
+        <mxCell id="dynamo" value="&lt;b&gt;Amazon DynamoDB&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px;color:#7c839a&quot;&gt;uc3-triage-reports&lt;br&gt;30-day TTL&lt;br&gt;Pay-per-request&lt;/font&gt;" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=12;fillColor=#1a3a1a;strokeColor=#4ecdc4;fontColor=#eef0f6;fontSize=11;shadow=1;" vertex="1" parent="1">
+          <mxGeometry x="1410" y="200" width="130" height="90" as="geometry"/>
+        </mxCell>
+
+        <!-- Arrow: Briefing -> DynamoDB -->
+        <mxCell id="e-brief-ddb" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#4ecdc4;strokeWidth=2;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="briefing" target="dynamo">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-brief-ddb-label" value="Persist briefs" style="edgeLabel;html=1;fontSize=8;fontColor=#4ecdc4;" vertex="1" connectable="0" parent="e-brief-ddb">
+          <mxGeometry relative="1" as="geometry"><mxPoint as="offset"/></mxGeometry>
+        </mxCell>
+
+        <!-- Agent 5: Action -->
+        <mxCell id="action" value="&lt;b&gt;5. Action Agent&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px;color:#7c839a&quot;&gt;Confidence-gated escalation&lt;br&gt;40% → Ticket&lt;br&gt;60% → Page engineer&lt;br&gt;70% → Block scheduling&lt;br&gt;80% → Depot order&lt;br&gt;90% → Recall review&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#3d0f0f;strokeColor=#f0506e;fontColor=#eef0f6;fontSize=11;arcSize=12;shadow=1;" vertex="1" parent="1">
+          <mxGeometry x="620" y="530" width="180" height="130" as="geometry"/>
+        </mxCell>
+
+        <!-- Arrow: Correlator -> Action (anomaly alerts) -->
+        <mxCell id="e-corr-act" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#f0506e;strokeWidth=2;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0;entryY=0.3;entryDx=0;entryDy=0;" edge="1" parent="1" source="correlator" target="action">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-corr-act-label" value="Anomaly alerts&lt;br&gt;(severity + confidence)" style="edgeLabel;html=1;fontSize=8;fontColor=#f0506e;" vertex="1" connectable="0" parent="e-corr-act">
+          <mxGeometry x="0.1" relative="1" as="geometry"><mxPoint as="offset"/></mxGeometry>
+        </mxCell>
+
+        <!-- Agent 6: Dashboard -->
+        <mxCell id="dashboard" value="&lt;b&gt;6. Dashboard Agent&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px;color:#7c839a&quot;&gt;FastAPI + WebSocket&lt;br&gt;6-tab UI&lt;br&gt;Ask Claude / Override&lt;br&gt;Real-time charts&lt;br&gt;Take Action controls&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f3460;strokeColor=#5b8def;fontColor=#eef0f6;fontSize=11;arcSize=12;shadow=1;" vertex="1" parent="1">
+          <mxGeometry x="1200" y="420" width="170" height="110" as="geometry"/>
+        </mxCell>
+
+        <!-- Arrow: Redis -> Dashboard -->
+        <mxCell id="e-redis-dash" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#5b8def;strokeWidth=2;exitX=1;exitY=0.7;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="redis" target="dashboard">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-redis-dash-label" value="WebSocket push&lt;br&gt;Briefs, alerts, patterns" style="edgeLabel;html=1;fontSize=8;fontColor=#5b8def;" vertex="1" connectable="0" parent="e-redis-dash">
+          <mxGeometry relative="1" as="geometry"><mxPoint as="offset"/></mxGeometry>
+        </mxCell>
+
+        <!-- Browser -->
+        <mxCell id="browser" value="&lt;b&gt;Technician Browser&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px;color:#7c839a&quot;&gt;WebSocket real-time&lt;br&gt;6-tab dashboard&lt;br&gt;Ask Claude / Override&lt;/font&gt;" style="shape=mxgraph.aws4.client;whiteSpace=wrap;html=1;fillColor=#232733;strokeColor=#5b8def;fontColor=#eef0f6;fontSize=11;shadow=1;" vertex="1" parent="1">
+          <mxGeometry x="1420" y="430" width="110" height="90" as="geometry"/>
+        </mxCell>
+
+        <!-- Arrow: Dashboard -> Browser -->
+        <mxCell id="e-dash-browser" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#5b8def;strokeWidth=2;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="dashboard" target="browser">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-dash-browser-label" value="WebSocket" style="edgeLabel;html=1;fontSize=8;fontColor=#5b8def;" vertex="1" connectable="0" parent="e-dash-browser">
+          <mxGeometry relative="1" as="geometry"><mxPoint as="offset"/></mxGeometry>
+        </mxCell>
+
+        <!-- Dashboard -> Bedrock (Ask Claude) -->
+        <mxCell id="e-dash-bed" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#f5a623;strokeWidth=1;dashed=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="dashboard" target="bedrock">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-dash-bed-label" value="Ask Claude / Override" style="edgeLabel;html=1;fontSize=8;fontColor=#f5a623;" vertex="1" connectable="0" parent="e-dash-bed">
+          <mxGeometry relative="1" as="geometry"><mxPoint as="offset"/></mxGeometry>
+        </mxCell>
+
+        <!-- Action outputs -->
+        <mxCell id="action-out" value="&lt;font style=&quot;font-size:9px;color:#f0506e&quot;&gt;🎫 Create Ticket&lt;br&gt;📟 Page Engineer&lt;br&gt;🚫 Block Scheduling&lt;br&gt;📦 Depot Order&lt;br&gt;⚠️ Recall Review&lt;/font&gt;" style="text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;rounded=0;" vertex="1" parent="1">
+          <mxGeometry x="620" y="680" width="150" height="80" as="geometry"/>
+        </mxCell>
+
+        <!-- Arrow: Action -> outputs -->
+        <mxCell id="e-act-out" style="rounded=1;strokeColor=#f0506e;strokeWidth=1;dashed=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="action" target="action-out">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <!-- Data flow summary -->
+        <mxCell id="flow-label" value="&lt;b&gt;Data Flow:&lt;/b&gt; Simulator → Collector (SSE) → Redis → Triage (Bedrock Claude) → Briefing (DynamoDB) → Dashboard (WebSocket)&lt;br&gt;&lt;b&gt;Anomaly Flow:&lt;/b&gt; Collector → Redis (sorted sets) → Correlator (Z-scores) → Action Agent (confidence-gated)" style="text;html=1;fontSize=10;fontColor=#7c839a;align=left;verticalAlign=top;whiteSpace=wrap;rounded=0;" vertex="1" parent="1">
+          <mxGeometry x="80" y="130" width="700" height="40" as="geometry"/>
+        </mxCell>
+
+        <!-- IRSA annotation -->
+        <mxCell id="irsa" value="&lt;font style=&quot;font-size:9px;color:#7c839a&quot;&gt;IRSA: uc3-triage-agent-bedrock&lt;br&gt;Bedrock InvokeModel + DynamoDB PutItem/Query&lt;/font&gt;" style="text;html=1;align=right;verticalAlign=bottom;whiteSpace=wrap;rounded=0;" vertex="1" parent="1">
+          <mxGeometry x="1200" y="120" width="300" height="30" as="geometry"/>
+        </mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

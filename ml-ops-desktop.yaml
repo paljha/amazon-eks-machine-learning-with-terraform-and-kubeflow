@@ -335,7 +335,7 @@ Resources:
               # update and install required packages
               apt-get update
 
-              apt-get -y install git tar
+              apt-get -y install git tar jq
               apt-get -y install software-properties-common
               
               # install docker if it is not installed

@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Genius Bar Triage Agent</title>
+<style>
+/* === THEME & RESET === */
+:root{--bg:#0a0c10;--surface:#12151c;--card:#1a1e28;--border:#262d3d;--text:#eef0f6;--t2:#7c839a;--accent:#5b8def;--crit:#f0506e;--high:#f5a623;--med:#f7d06b;--low:#4ecdc4;--purple:#a78bfa}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--bg);color:var(--text);display:grid;grid-template-rows:52px 100px 1fr;grid-template-columns:260px 1fr 290px;height:100vh;overflow:hidden}
+
+/* === HEADER === */
+header{grid-column:1/-1;display:flex;align-items:center;padding:0 20px;background:var(--surface);border-bottom:1px solid var(--border);gap:16px;z-index:10}
+header h1{font-size:16px;font-weight:700;white-space:nowrap}
+.stat-pills{display:flex;gap:8px;margin-left:auto}
+.pill{padding:4px 10px;border-radius:12px;font-size:11px;background:var(--card);border:1px solid var(--border);white-space:nowrap}
+.pill .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;vertical-align:middle}
+.dot-green{background:#4ecdc4;box-shadow:0 0 4px #4ecdc4}
+.dot-red{background:#f0506e;box-shadow:0 0 4px #f0506e}
+.hint{font-size:10px;color:var(--t2);border:1px solid var(--border);padding:3px 8px;border-radius:4px}
+
+/* === PIPELINE === */
+#pipeline{grid-column:1/-1;grid-row:2;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden}
+#pipeline svg{width:100%;max-width:900px;height:80px}
+.node-label{font-size:9px;fill:var(--t2);text-anchor:middle}
+.node-count{font-size:8px;fill:var(--accent);text-anchor:middle;font-weight:700}
+.node-circle{fill:var(--card);stroke:var(--border);stroke-width:1.5}
+@keyframes dashMove{to{stroke-dashoffset:-20}}
+.pipe-path{stroke:var(--border);stroke-width:1.5;stroke-dasharray:5 5;fill:none;animation:dashMove 1s linear infinite}
+@keyframes ripple{0%{r:12;opacity:.6}100%{r:22;opacity:0}}
+.ripple{fill:none;stroke:var(--accent);stroke-width:1}
+@keyframes packetMove{0%{opacity:1}100%{opacity:0}}
+
+/* === ZONES === */
+#zone-a{grid-row:3;grid-column:1;background:var(--surface);border-right:1px solid var(--border);padding:12px;overflow-y:auto}
+#zone-b{grid-row:3;grid-column:2;padding:12px;overflow-y:auto;display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;align-content:start}
+#zone-c{grid-row:3;grid-column:3;background:var(--surface);border-left:1px solid var(--border);padding:12px;overflow-y:auto}
+
+/* === SWIMLANE === */
+.swimlane{display:flex;flex-direction:column;gap:8px}
+.swim-header{padding:8px 10px;border-radius:6px;display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;position:sticky;top:0;z-index:2}
+.swim-header.red{background:var(--crit);color:#fff;font-size:13px}
+.swim-header.amber{background:var(--high);color:#000}
+.swim-header.blue{background:var(--accent);color:#fff}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+.pulse-dot{width:8px;height:8px;border-radius:50%;background:#fff;animation:pulse 1.5s ease infinite}
+
+/* === BRIEF CARDS === */
+.brief-card{background:var(--card);border-radius:8px;padding:10px 12px;border:1px solid var(--border);font-size:11px;position:relative;transition:transform .15s}
+.brief-card:hover{transform:translateY(-1px)}
+.brief-card.specialist{border-left:5px solid var(--crit);box-shadow:0 0 0 1px rgba(240,80,110,.2),0 4px 16px rgba(240,80,110,.08)}
+.brief-card.senior{border-left:4px solid var(--high)}
+.brief-card.standard{border-left:3px solid var(--low)}
+@keyframes cornerPulse{0%,100%{opacity:1}50%{opacity:.2}}
+.corner-dot{position:absolute;top:6px;right:6px;width:6px;height:6px;border-radius:50%;background:var(--crit);animation:cornerPulse 1.2s ease infinite}
+.card-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.card-top strong{color:var(--text);font-size:12px}
+.card-top .age{color:var(--t2);font-size:10px}
+.esc-badge{background:var(--crit);color:#fff;padding:2px 6px;border-radius:4px;font-size:9px;font-weight:700}
+.meta-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px 8px;margin:6px 0;font-size:10px;color:var(--t2)}
+.meta-grid span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.complexity-badge{padding:1px 5px;border-radius:3px;font-size:9px;font-weight:600}
+.complexity-critical{background:rgba(240,80,110,.2);color:var(--crit)}
+.complexity-complex{background:rgba(245,166,35,.2);color:var(--high)}
+.complexity-moderate{background:rgba(91,141,239,.2);color:var(--accent)}
+.complexity-simple{background:rgba(78,205,196,.2);color:var(--low)}
+.symptom{color:var(--t2);font-style:italic;margin:4px 0;font-size:10px;line-height:1.3}
+.esc-reason{color:var(--high);font-size:10px;margin:3px 0}
+.tool-tags{display:flex;flex-wrap:wrap;gap:3px;margin:4px 0}
+.tool-tag{background:rgba(91,141,239,.15);color:var(--accent);padding:1px 6px;border-radius:3px;font-size:9px}
+.card-actions{display:flex;gap:4px;margin-top:6px}
+.card-actions button{padding:3px 8px;border-radius:4px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:10px;cursor:pointer;transition:background .15s}
+.card-actions button:hover{background:var(--border)}
+.collapsible{margin-top:6px;display:none;padding:8px;background:var(--bg);border-radius:4px;border:1px solid var(--border)}
+.collapsible.open{display:block}
+.collapsible input,.collapsible select,.collapsible textarea{width:100%;padding:4px 6px;background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:4px;font-size:10px;margin:3px 0}
+.collapsible button{margin-top:4px;padding:4px 10px;background:var(--accent);border:none;color:#fff;border-radius:4px;font-size:10px;cursor:pointer}
+.response-area{margin-top:6px;padding:6px;background:var(--card);border-radius:4px;font-size:10px;color:var(--text);min-height:20px}
+.cot-toggle{color:var(--t2);font-size:9px;cursor:pointer;margin-top:4px;text-decoration:underline}
+.cot-content{display:none;margin-top:4px;padding:6px;background:var(--bg);border-radius:4px;font-size:9px;color:var(--t2);line-height:1.4;white-space:pre-wrap}
+.cot-content.open{display:block}
+
+/* === LEFT RAIL === */
+.focus-card{background:var(--card);border:2px solid var(--accent);border-radius:10px;padding:14px;margin-bottom:12px}
+.focus-card h3{font-size:13px;margin-bottom:8px;color:var(--accent)}
+.queue-list{display:flex;flex-direction:column;gap:4px}
+.queue-item{padding:6px 8px;background:var(--card);border-radius:4px;font-size:10px;border:1px solid var(--border);display:flex;justify-content:space-between}
+.summary-stats{margin-top:12px;padding:10px;background:var(--card);border-radius:6px;border:1px solid var(--border)}
+.summary-stats div{font-size:10px;color:var(--t2);margin:2px 0}
+
+/* === RIGHT RAIL === */
+.conf-meter{margin-bottom:12px}
+.pattern-card{background:var(--card);border:1px solid var(--border);border-radius:6px;padding:10px;margin-bottom:8px;cursor:pointer;font-size:10px;transition:border-color .2s}
+.pattern-card:hover{border-color:var(--accent)}
+.pattern-detail{display:none;margin-top:6px;padding-top:6px;border-top:1px solid var(--border)}
+.pattern-card.expanded .pattern-detail{display:block}
+.hypo-bar{height:6px;border-radius:3px;background:var(--accent);margin:3px 0;transition:width .3s}
+.alert-feed{margin-top:12px;display:flex;flex-direction:column;gap:4px}
+.alert-item{padding:6px 8px;border-radius:4px;font-size:10px;border-left:3px solid var(--high);background:var(--card)}
+
+/* === CONFIDENCE GAUGE === */
+.gauge-label{font-size:10px;fill:var(--t2);text-anchor:middle}
+.gauge-value{font-size:18px;fill:var(--text);text-anchor:middle;font-weight:700}
+.gate-badge{font-size:7px;fill:var(--text);text-anchor:middle;font-weight:600;opacity:0;transition:opacity .3s,transform .3s}
+.gate-badge.active{opacity:1}
+
+/* === TOAST === */
+@keyframes slideIn{from{transform:translateX(100%);opacity:0}to{transform:translateX(0);opacity:1}}
+@keyframes slideOut{from{opacity:1}to{opacity:0;transform:translateX(100%)}}
+.toast{position:fixed;right:20px;padding:12px 16px;background:var(--card);border:1px solid var(--crit);border-radius:8px;font-size:11px;z-index:9999;animation:slideIn .3s ease;max-width:300px;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+.toast.dismiss{animation:slideOut .3s ease forwards}
+
+/* === FOCUS MODE === */
+body.focus header,body.focus #pipeline,body.focus #zone-a,body.focus #zone-c{display:none}
+body.focus{grid-template-rows:1fr;grid-template-columns:1fr}
+body.focus #zone-b{grid-column:1;grid-row:1;display:flex;align-items:center;justify-content:center}
+.focus-brief{max-width:700px;width:100%;font-size:14px;padding:24px}
+.focus-brief .meta-grid{font-size:13px}
+.focus-brief .symptom{font-size:13px}
+
+/* === SERVICE PATH COLORS === */
+.path-in-store-same-day{color:#4ecdc4}.path-in-store-scheduled{color:#5b8def}.path-depot-repair{color:#f5a623}.path-express-replacement{color:#f0506e}.path-software-only{color:#a78bfa}
+
+/* === SCROLLBAR === */
+::-webkit-scrollbar{width:6px}::-webkit-scrollbar-track{background:var(--bg)}::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+</style>
+</head>
+<body>
+
+<!-- === HEADER === -->
+<header>
+  <h1>Genius Bar Triage Agent</h1>
+  <div class="stat-pills">
+    <span class="pill" id="pill-briefs">Briefs: 0</span>
+    <span class="pill" id="pill-esc">Esc: 0%</span>
+    <span class="pill" id="pill-queue">Queue: 0</span>
+    <span class="pill"><span class="dot dot-red" id="ws-dot"></span>WS</span>
+    <span class="pill" id="pill-anomaly">Anomaly: --</span>
+    <span class="hint">Press F for focus</span>
+  </div>
+</header>
+
+<!-- === PIPELINE === -->
+<div id="pipeline">
+  <svg id="pipe-svg" viewBox="0 0 900 80">
+    <defs><marker id="arrow" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6" fill="var(--border)"/></marker></defs>
+    <!-- Paths -->
+    <path class="pipe-path" d="M80,40 L195,40"/>
+    <path class="pipe-path" d="M235,40 L350,40"/>
+    <path class="pipe-path" d="M390,40 L505,40"/>
+    <path class="pipe-path" d="M545,40 L660,40"/>
+    <path class="pipe-path" d="M700,40 L815,40"/>
+    <path class="pipe-path" d="M855,40 L920,40"/>
+    <!-- Correlator branch -->
+    <path class="pipe-path" d="M370,40 L370,70 L450,70"/>
+    <!-- Nodes -->
+    <g id="node-sim"><circle class="node-circle" cx="60" cy="40" r="14"/><text class="node-label" x="60" y="64">Simulator</text><text class="node-count" x="60" y="44" id="nc-0">0</text></g>
+    <g id="node-col"><circle class="node-circle" cx="215" cy="40" r="14"/><text class="node-label" x="215" y="64">Collector</text><text class="node-count" x="215" y="44" id="nc-1">0</text></g>
+    <g id="node-redis"><circle class="node-circle" cx="370" cy="40" r="14"/><text class="node-label" x="370" y="64">Redis</text><text class="node-count" x="370" y="44" id="nc-2">0</text></g>
+    <g id="node-triage"><circle class="node-circle" cx="525" cy="40" r="14"/><text class="node-label" x="525" y="64">Triage</text><text class="node-count" x="525" y="44" id="nc-3">0</text></g>
+    <g id="node-bedrock"><circle class="node-circle" cx="680" cy="40" r="14"/><text class="node-label" x="680" y="64">Bedrock</text><text class="node-count" x="680" y="44" id="nc-4">0</text><circle class="ripple" cx="680" cy="40" r="14" id="bedrock-ripple" style="display:none"/></g>
+    <g id="node-brief"><circle class="node-circle" cx="835" cy="40" r="14"/><text class="node-label" x="835" y="64">Briefing</text><text class="node-count" x="835" y="44" id="nc-5">0</text></g>
+    <g id="node-action"><circle class="node-circle" cx="920" cy="40" r="14" style="display:none"/></g>
+    <!-- Correlator node -->
+    <g id="node-corr"><circle class="node-circle" cx="470" cy="70" r="10"/><text class="node-label" x="470" y="80" dy="6">Correlator</text><text class="node-count" x="470" y="73" id="nc-6">0</text></g>
+    <!-- Packet layer -->
+    <g id="packet-layer"></g>
+  </svg>
+</div>
+
+<!-- === LEFT RAIL === -->
+<div id="zone-a">
+  <div class="focus-card" id="focus-card"><h3>Next Up</h3><div id="focus-content"><span style="color:var(--t2);font-size:11px">Waiting for briefs...</span></div></div>
+  <h4 style="font-size:11px;color:var(--t2);margin-bottom:6px">Queue</h4>
+  <div class="queue-list" id="queue-list"></div>
+  <div class="summary-stats" id="summary-stats"><div>Loading stats...</div></div>
+</div>
+
+<!-- === MAIN AREA === -->
+<div id="zone-b">
+  <div class="swimlane" id="lane-crit"><div class="swim-header red"><span class="pulse-dot"></span>NEEDS ATTENTION<span id="lane-crit-count" style="margin-left:auto">0</span></div></div>
+  <div class="swimlane" id="lane-high"><div class="swim-header amber"><span class="pulse-dot"></span>COMING UP<span id="lane-high-count" style="margin-left:auto">0</span></div></div>
+  <div class="swimlane" id="lane-queue"><div class="swim-header blue"><span class="pulse-dot"></span>IN QUEUE<span id="lane-queue-count" style="margin-left:auto">0</span></div></div>
+</div>
+
+<!-- === RIGHT RAIL === -->
+<div id="zone-c">
+  <h4 style="font-size:11px;color:var(--t2);margin-bottom:8px">Confidence Meter</h4>
+  <div class="conf-meter">
+    <svg id="gauge-svg" viewBox="0 0 200 110" width="100%">
+      <!-- Gauge background arc -->
+      <path d="M20,100 A80,80 0 0,1 180,100" fill="none" stroke="var(--border)" stroke-width="10" stroke-linecap="round"/>
+      <!-- Gauge fill arc -->
+      <path id="gauge-fill" d="M20,100 A80,80 0 0,1 180,100" fill="none" stroke="var(--low)" stroke-width="10" stroke-linecap="round" stroke-dasharray="251" stroke-dashoffset="251" style="transition:stroke-dashoffset .8s ease,stroke .5s"/>
+      <!-- Threshold markers -->
+      <circle cx="52" cy="44" r="2" fill="var(--t2)"/><text class="gauge-label" x="52" y="38">40</text>
+      <circle cx="72" cy="28" r="2" fill="var(--t2)"/><text class="gauge-label" x="72" y="22">60</text>
+      <circle cx="100" cy="20" r="2" fill="var(--t2)"/><text class="gauge-label" x="100" y="14">70</text>
+      <circle cx="128" cy="28" r="2" fill="var(--t2)"/><text class="gauge-label" x="128" y="22">80</text>
+      <circle cx="148" cy="44" r="2" fill="var(--t2)"/><text class="gauge-label" x="148" y="38">90</text>
+      <!-- Value -->
+      <text class="gauge-value" x="100" y="90" id="gauge-val">--</text>
+      <!-- Gate badges -->
+      <text class="gate-badge" x="40" y="105" id="gate-ticket">TICKET</text>
+      <text class="gate-badge" x="72" y="105" id="gate-page">PAGE</text>
+      <text class="gate-badge" x="104" y="105" id="gate-block">BLOCK</text>
+      <text class="gate-badge" x="136" y="105" id="gate-depot">DEPOT</text>
+      <text class="gate-badge" x="168" y="105" id="gate-recall">RECALL</text>
+    </svg>
+  </div>
+  <h4 style="font-size:11px;color:var(--t2);margin-bottom:8px">Anomaly Patterns</h4>
+  <div id="patterns-list"></div>
+  <h4 style="font-size:11px;color:var(--t2);margin:12px 0 8px">Live Alerts</h4>
+  <div class="alert-feed" id="alert-feed"></div>
+</div>
+
+<script>
+/* === ERROR HANDLER === */
+window.onerror = function(msg,url,line){document.body.insertAdjacentHTML('afterbegin','<div style="position:fixed;top:0;left:0;right:0;z-index:99999;background:red;color:white;padding:12px;font-size:14px;font-family:monospace">JS ERROR: '+msg+' at line '+line+'</div>')};
+
+/* === GLOBALS === */
+const $=id=>document.getElementById(id);
+let allBriefs=[], allPatterns=[], allActions=[], ws=null, focusMode=false, focusIdx=0;
+const nodeCounts=[0,0,0,0,0,0,0];
+const nodeXPositions=[60,215,370,525,680,835];
+const pathColors={'in-store-same-day':'#4ecdc4','in-store-scheduled':'#5b8def','depot-repair':'#f5a623','express-replacement':'#f0506e','software-only':'#a78bfa'};
+
+/* === UTILITY === */
+function briefAge(b){
+  const now=Date.now()/1000;
+  const diff=Math.max(0,now-b.timestamp);
+  if(diff<10)return'just now';
+  if(diff<60)return Math.floor(diff)+'s ago';
+  if(diff<3600)return Math.floor(diff/60)+'m ago';
+  return Math.floor(diff/3600)+'h ago';
+}
+function priority(b){
+  const now=Date.now()/1000;
+  const age=now-b.timestamp;
+  const escW=b.escalation_level==='specialist'?1:b.escalation_level==='senior'?0.6:0.2;
+  const cmpW=b.repair_complexity==='critical'?1:b.repair_complexity==='complex'?0.7:b.repair_complexity==='moderate'?0.4:0.1;
+  const recW=age<30?1:age<120?0.7:age<300?0.4:0.2;
+  const confW=(b.confidence||0)/100;
+  return escW*40+cmpW*25+recW*25+confW*10;
+}
+function getLane(b){
+  if(b.escalation_level==='specialist'||b.repair_complexity==='critical')return'crit';
+  const age=(Date.now()/1000)-b.timestamp;
+  if(b.escalation_level==='senior'||age<120)return'high';
+  return'queue';
+}
+function pathClass(p){return'path-'+(p||'').replace(/[\s_]/g,'-')}
+
+/* === RENDER BRIEF CARD === */
+function renderCard(b,large){
+  const cls=b.escalation_level==='specialist'?'specialist':b.escalation_level==='senior'?'senior':'standard';
+  const cBadge=b.repair_complexity?`<span class="complexity-badge complexity-${b.repair_complexity}">${b.repair_complexity}</span>`:'';
+  const escBadge=b.escalation_level==='specialist'?'<span class="esc-badge">ESC</span>':'';
+  const cornerDot=b.escalation_level==='specialist'?'<span class="corner-dot"></span>':'';
+  const tools=(b.tool_calls||[]).map(t=>`<span class="tool-tag">${t.tool}</span>`).join('');
+  const cardId='card-'+b.appointment_id;
+  return `<div class="brief-card ${cls} ${large?'focus-brief':''}" id="${cardId}">
+    ${cornerDot}
+    <div class="card-top"><strong>${b.appointment_id}</strong> <span style="color:var(--t2)">${b.device_model||''}</span> <span class="age">${briefAge(b)}</span>${escBadge}</div>
+    <div class="meta-grid">
+      <span>${b.issue_category||'--'}</span><span class="${pathClass(b.recommended_service_path)}">${b.recommended_service_path||'--'}</span><span>${b.estimated_turnaround||'--'}</span>
+      <span>${b.likely_component||'--'}</span><span>${cBadge}</span><span>${b.confidence?b.confidence+'%':'--'}</span>
+    </div>
+    <div class="symptom">${b.customer_symptom||''}</div>
+    ${b.escalation_reason?'<div class="esc-reason">'+b.escalation_reason+'</div>':''}
+    ${tools?'<div class="tool-tags">'+tools+'</div>':''}
+    <div class="card-actions">
+      <button onclick="handleBrief('${b.appointment_id}')">Handled</button>
+      <button onclick="togglePanel('${cardId}','ask')">Ask Claude</button>
+      <button onclick="togglePanel('${cardId}','override')">Override</button>
+    </div>
+    <div class="collapsible" id="${cardId}-ask">
+      <input type="text" placeholder="Ask a question..." id="${cardId}-ask-input"/>
+      <button onclick="askClaude('${b.appointment_id}','${cardId}')">Submit</button>
+      <div class="response-area" id="${cardId}-ask-resp"></div>
+    </div>
+    <div class="collapsible" id="${cardId}-override">
+      <select id="${cardId}-override-path">
+        <option value="in-store-same-day">In-Store Same Day</option>
+        <option value="in-store-scheduled">In-Store Scheduled</option>
+        <option value="depot-repair">Depot Repair</option>
+        <option value="express-replacement">Express Replacement</option>
+        <option value="software-only">Software Only</option>
+      </select>
+      <input type="text" placeholder="Reason..." id="${cardId}-override-reason"/>
+      <button onclick="doOverride('${b.appointment_id}','${cardId}')">Submit</button>
+      <div class="response-area" id="${cardId}-override-resp"></div>
+    </div>
+    ${b.chain_of_thought?'<span class="cot-toggle" onclick="toggleCot(\''+cardId+'\')">Show reasoning</span><div class="cot-content" id="'+cardId+'-cot">'+b.chain_of_thought+'</div>':''}
+  </div>`;
+}
+
+/* === PANEL TOGGLES === */
+function togglePanel(cardId,panel){
+  const el=document.getElementById(cardId+'-'+panel);
+  if(el)el.classList.toggle('open');
+}
+function toggleCot(cardId){
+  const el=document.getElementById(cardId+'-cot');
+  if(el)el.classList.toggle('open');
+}
+
+/* === ACTIONS === */
+function handleBrief(id){
+  allBriefs=allBriefs.filter(b=>b.appointment_id!==id);
+  renderAll();
+}
+async function askClaude(id,cardId){
+  const input=document.getElementById(cardId+'-ask-input');
+  const resp=document.getElementById(cardId+'-ask-resp');
+  if(!input||!resp)return;
+  resp.innerHTML='<span style="color:var(--accent);animation:pulse 1s infinite">Claude is thinking...</span>';
+  try{
+    const r=await fetch('/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({appointment_id:id,question:input.value})});
+    const d=await r.json();
+    resp.textContent=d.answer||'No answer received.';
+  }catch(e){resp.textContent='Error: '+e.message;}
+}
+async function doOverride(id,cardId){
+  const pathEl=document.getElementById(cardId+'-override-path');
+  const reasonEl=document.getElementById(cardId+'-override-reason');
+  const resp=document.getElementById(cardId+'-override-resp');
+  if(!pathEl||!reasonEl||!resp)return;
+  try{
+    const r=await fetch('/override',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({appointment_id:id,new_path:pathEl.value,reason:reasonEl.value})});
+    const d=await r.json();
+    resp.innerHTML=`<s style="color:var(--t2)">${d.original_path}</s> → <strong>${d.new_path}</strong><br/><span style="color:var(--high)">${d.risk_assessment||''}</span>`;
+    const brief=allBriefs.find(b=>b.appointment_id===id);
+    if(brief)brief.recommended_service_path=d.new_path;
+  }catch(e){resp.textContent='Error: '+e.message;}
+}
+
+/* === RENDER ALL === */
+function renderAll(){
+  const sorted=[...allBriefs].sort((a,b)=>priority(b)-priority(a));
+  // Left rail
+  if(sorted.length>0){
+    $('focus-content').innerHTML=renderCard(sorted[0],false);
+    $('queue-list').innerHTML=sorted.slice(1,8).map(b=>`<div class="queue-item"><span>${b.appointment_id}</span><span class="age">${briefAge(b)}</span></div>`).join('');
+  }
+  // Swimlanes
+  const lanes={crit:[],high:[],queue:[]};
+  sorted.forEach(b=>lanes[getLane(b)].push(b));
+  const renderLane=(id,items)=>{
+    const container=document.getElementById('lane-'+id);
+    const header=container.querySelector('.swim-header');
+    container.innerHTML='';
+    container.appendChild(header);
+    items.forEach(b=>{container.insertAdjacentHTML('beforeend',renderCard(b,false));});
+  };
+  renderLane('crit',lanes.crit);
+  renderLane('high',lanes.high);
+  renderLane('queue',lanes.queue);
+  $('lane-crit-count').textContent=lanes.crit.length;
+  $('lane-high-count').textContent=lanes.high.length;
+  $('lane-queue-count').textContent=lanes.queue.length;
+  // Stats pills
+  $('pill-briefs').textContent='Briefs: '+allBriefs.length;
+}
+
+/* === RENDER PATTERNS === */
+function renderPatterns(){
+  const container=$('patterns-list');
+  container.innerHTML=allPatterns.map((p,i)=>{
+    const hypos=(p.all_hypotheses||[]).map(h=>`<div style="font-size:9px;color:var(--t2);margin:2px 0">${h.cause} (${Math.round(h.score*100)}%)</div><div class="hypo-bar" style="width:${h.score*100}%"></div>`).join('');
+    const evidence=p.cause_evidence?`<div style="font-size:9px;color:var(--t2);margin-top:4px">Regions: ${(p.cause_evidence.regions||[]).join(', ')} | Stores: ${p.cause_evidence.store_count||0} | Humid: ${Math.round((p.cause_evidence.humid_ratio||0)*100)}%</div>`:'';
+    return `<div class="pattern-card" onclick="this.classList.toggle('expanded')">
+      <div style="display:flex;justify-content:space-between"><strong>${p.serial_prefix||'??'}</strong><span style="color:var(--crit)">${p.anomaly_score?p.anomaly_score.toFixed(1):''}</span></div>
+      <div style="color:var(--t2);margin-top:2px">${p.top_symptom||''}</div>
+      <div style="margin-top:2px">Devices: ${p.device_count||0} | Recurring: ${p.recurring_count||0}</div>
+      <div class="pattern-detail">
+        <div style="font-size:10px;color:var(--high);margin-bottom:4px">Root cause: ${p.root_cause||'Unknown'} (${Math.round((p.cause_confidence||0)*100)}%)</div>
+        ${hypos}${evidence}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+/* === CONFIDENCE GAUGE === */
+function updateGauge(conf){
+  const fill=$('gauge-fill');
+  const val=$('gauge-val');
+  if(!fill||!val)return;
+  const maxDash=251;
+  const offset=maxDash-(conf/100)*maxDash;
+  fill.setAttribute('stroke-dashoffset',offset);
+  // Color
+  let color='var(--low)';
+  if(conf>=80)color='var(--crit)';
+  else if(conf>=60)color='var(--high)';
+  else if(conf>=40)color='var(--med)';
+  fill.setAttribute('stroke',color);
+  val.textContent=Math.round(conf)+'%';
+  // Gates
+  const gates=[{id:'gate-ticket',thresh:40},{id:'gate-page',thresh:60},{id:'gate-block',thresh:70},{id:'gate-depot',thresh:80},{id:'gate-recall',thresh:90}];
+  gates.forEach(g=>{
+    const el=$(g.id);
+    if(el){if(conf>=g.thresh)el.classList.add('active');else el.classList.remove('active');}
+  });
+}
+
+/* === PIPELINE ANIMATION === */
+function animatePacket(){
+  const svg=$('pipe-svg');
+  const layer=$('packet-layer');
+  if(!svg||!layer)return;
+  const pkt=document.createElementNS('http://www.w3.org/2000/svg','circle');
+  pkt.setAttribute('r','3');pkt.setAttribute('fill','var(--accent)');
+  pkt.setAttribute('cx',nodeXPositions[0]);pkt.setAttribute('cy','40');
+  layer.appendChild(pkt);
+  let step=0;
+  const interval=setInterval(()=>{
+    step++;
+    if(step<nodeXPositions.length){
+      nodeCounts[step]++;
+      document.getElementById('nc-'+step).textContent=nodeCounts[step];
+      pkt.setAttribute('cx',nodeXPositions[step]);
+      if(step===4){
+        // Bedrock ripple
+        const rip=$('bedrock-ripple');
+        if(rip){rip.style.display='';setTimeout(()=>{rip.style.display='none';},600);}
+      }
+    }else{
+      clearInterval(interval);
+      layer.removeChild(pkt);
+    }
+  },300);
+  nodeCounts[0]++;
+  document.getElementById('nc-0').textContent=nodeCounts[0];
+}
+
+/* === TOASTS === */
+let toastTop=80;
+function showToast(msg){
+  const div=document.createElement('div');
+  div.className='toast';
+  div.style.top=toastTop+'px';
+  div.textContent=msg;
+  document.body.appendChild(div);
+  toastTop+=60;
+  setTimeout(()=>{div.classList.add('dismiss');setTimeout(()=>{document.body.removeChild(div);toastTop-=60;},300);},8000);
+}
+
+/* === WEBSOCKET === */
+function connectWS(){
+  const proto=location.protocol==='https:'?'wss:':'ws:';
+  ws=new WebSocket(proto+'//'+location.host+'/ws');
+  ws.onopen=()=>{$('ws-dot').className='dot dot-green';};
+  ws.onclose=()=>{$('ws-dot').className='dot dot-red';setTimeout(connectWS,3000);};
+  ws.onmessage=(ev)=>{
+    try{
+      const msg=JSON.parse(ev.data);
+      if(msg.type==='brief'){
+        allBriefs.unshift(msg.data);
+        animatePacket();
+        renderAll();
+        if(msg.data.escalation_level==='specialist')showToast('SPECIALIST: '+msg.data.appointment_id+' - '+msg.data.customer_symptom);
+      }else if(msg.type==='alert'){
+        allActions.unshift(msg.data);
+        renderAlerts();
+        if(msg.data.alert_severity==='critical')showToast('ALERT: '+msg.data.message);
+      }else if(msg.type==='action'){
+        allActions.unshift(msg.data);
+        renderAlerts();
+      }else if(msg.type==='patterns'){
+        allPatterns=msg.data.patterns||msg.data||[];
+        renderPatterns();
+        if(allPatterns.length>0){
+          const maxConf=Math.max(...allPatterns.map(p=>p.confidence||0));
+          updateGauge(maxConf*100);
+        }
+      }
+    }catch(e){}
+  };
+}
+
+/* === ALERTS === */
+function renderAlerts(){
+  $('alert-feed').innerHTML=allActions.slice(0,10).map(a=>`<div class="alert-item"><strong>${a.action||a.alert_severity||''}</strong> ${a.message||a.alert_prefix||''}<br/><span style="color:var(--t2)">${a.timestamp?new Date(a.timestamp*1000).toLocaleTimeString():''}</span></div>`).join('');
+}
+
+/* === FOCUS MODE === */
+document.addEventListener('keydown',e=>{
+  if(e.key==='f'&&!e.ctrlKey&&!e.metaKey&&document.activeElement.tagName!=='INPUT'&&document.activeElement.tagName!=='TEXTAREA'){
+    focusMode=!focusMode;
+    document.body.classList.toggle('focus',focusMode);
+    if(focusMode){focusIdx=0;renderFocus();}else{renderAll();}
+  }
+  if(focusMode){
+    if(e.key==='Escape'){focusMode=false;document.body.classList.remove('focus');renderAll();}
+    if(e.key==='ArrowRight'||e.key==='ArrowDown'){focusIdx=Math.min(focusIdx+1,allBriefs.length-1);renderFocus();}
+    if(e.key==='ArrowLeft'||e.key==='ArrowUp'){focusIdx=Math.max(focusIdx-1,0);renderFocus();}
+  }
+});
+function renderFocus(){
+  const sorted=[...allBriefs].sort((a,b)=>priority(b)-priority(a));
+  if(sorted[focusIdx]){
+    $('zone-b').innerHTML=renderCard(sorted[focusIdx],true);
+  }
+}
+
+/* === STATS REFRESH === */
+async function refreshStats(){
+  try{
+    const [stats,health,anomaly]=await Promise.all([
+      fetch('/stats').then(r=>r.json()).catch(()=>({})),
+      fetch('/health').then(r=>r.json()).catch(()=>({})),
+      fetch('/anomaly').then(r=>r.json()).catch(()=>({}))
+    ]);
+    if(stats.total_briefs!==undefined)$('pill-briefs').textContent='Briefs: '+stats.total_briefs;
+    if(stats.escalation_rate!==undefined)$('pill-esc').textContent='Esc: '+Math.round(stats.escalation_rate*100)+'%';
+    if(health.appointment_queue_depth!==undefined)$('pill-queue').textContent='Queue: '+health.appointment_queue_depth;
+    // Anomaly
+    const anomalyActive=anomaly&&Object.values(anomaly).some(v=>v&&v.anomaly_active);
+    $('pill-anomaly').textContent='Anomaly: '+(anomalyActive?'ACTIVE':'none');
+    $('pill-anomaly').style.color=anomalyActive?'var(--crit)':'';
+    // Summary stats
+    if(stats.service_paths||stats.complexities){
+      let html='';
+      if(stats.service_paths)Object.entries(stats.service_paths).forEach(([k,v])=>{html+=`<div>${k}: ${v}</div>`;});
+      if(stats.complexities)Object.entries(stats.complexities).forEach(([k,v])=>{html+=`<div>${k}: ${v}</div>`;});
+      $('summary-stats').innerHTML=html;
+    }
+  }catch(e){}
+}
+
+/* === INIT === */
+async function init(){
+  try{
+    const [stats,briefs,health,anomaly,patterns,actions]=await Promise.all([
+      fetch('/stats').then(r=>r.json()).catch(()=>({})),
+      fetch('/briefs').then(r=>r.json()).catch(()=>({briefs:[]})),
+      fetch('/health').then(r=>r.json()).catch(()=>({})),
+      fetch('/anomaly').then(r=>r.json()).catch(()=>({})),
+      fetch('/patterns').then(r=>r.json()).catch(()=>({patterns:[]})),
+      fetch('/actions').then(r=>r.json()).catch(()=>({actions:[]}))
+    ]);
+    allBriefs=briefs.briefs||[];
+    allPatterns=patterns.patterns||[];
+    allActions=actions.actions||[];
+    renderAll();
+    renderPatterns();
+    renderAlerts();
+    if(allPatterns.length>0){
+      const maxConf=Math.max(...allPatterns.map(p=>(p.confidence||0)));
+      updateGauge(maxConf*100);
+    }
+    refreshStats();
+  }catch(e){}
+  connectWS();
+  setInterval(renderAll,30000);
+  setInterval(refreshStats,10000);
+}
+init();
+</script>
+</body>
+</html>
